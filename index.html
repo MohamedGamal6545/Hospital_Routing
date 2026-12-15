@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ER Arrival Routing Console</title>
+<meta name="claude:search" content="A simulated emergency-room arrival console. Staff admit patients, then five search algorithms (BFS, DFS, IDS, Greedy, A*) route each patient from the entrance to the ER on an editable hospital floor grid with crowded corridors. Shows steps, cost, visited counts, a queue and plain explanations. Demonstration prototype, not a medical device.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;600&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3eeeb;--panel:#fff;--ink:#231f20;--mute:#625b5c;--line:#ddd5d1;--acc:#2f7f6f;--accs:#dcebe7;--crowd:#e8b64a;--wall:#3b4648;--cell:#f7f4f2;--vis:#cfe3f3;--crit:#b3261e;--warn:#a85d00;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161a1b;--panel:#1f2526;--ink:#ece8e6;--mute:#a69fa0;--line:#333c3d;--acc:#5fb8a4;--accs:#233a36;--crowd:#c99a2e;--wall:#0d1112;--cell:#272e2f;--vis:#25404f;--crit:#ff8a80;--warn:#f0b35a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161a1b;--panel:#1f2526;--ink:#ece8e6;--mute:#a69fa0;--line:#333c3d;--acc:#5fb8a4;--accs:#233a36;--crowd:#c99a2e;--wall:#0d1112;--cell:#272e2f;--vis:#25404f;--crit:#ff8a80;--warn:#f0b35a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(color-mix(in srgb,var(--line) 45%,transparent) 1px,transparent 1px) 0 0/44px 44px,linear-gradient(90deg,color-mix(in srgb,var(--line) 45%,transparent) 1px,transparent 1px) 0 0/44px 44px,var(--bg);color:var(--ink);font:15px/1.5 "Public Sans",system-ui,sans-serif}
+h1,h2{font-family:Newsreader,Georgia,serif;font-weight:600;margin:0}
+h1{font-size:26px}h2{font-size:19px;margin-bottom:8px}
+header{padding:16px 20px 6px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;justify-content:space-between}
+.sub{color:var(--mute);font-size:13px}
+.disc{margin:8px 20px 0;padding:8px 12px;border-left:4px solid var(--warn);background:var(--panel);font-size:13px}
+main{display:grid;grid-template-columns:minmax(250px,300px) minmax(0,1fr) minmax(250px,310px);gap:14px;padding:14px 20px 28px}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 2px}
+input,select{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--cell);color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--cell);color:var(--ink);padding:7px 10px;border-radius:6px}
+button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible,select:focus-visible,.cell:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:6px}.row>*{flex:1 1 auto}
+.pre button{text-align:left;width:100%;margin-top:6px}
+.pre b{display:block;font-size:13px}.pre span{font-size:12px;color:var(--mute)}
+#map{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;max-width:520px;margin:8px 0;padding:10px;border:3px solid var(--wall);border-radius:10px;background:color-mix(in srgb,var(--acc) 14%,var(--panel))}
+.cell{aspect-ratio:1;border-radius:5px;background:var(--cell);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;position:relative;user-select:none;border:0;padding:0;color:var(--ink)}
+.cell.C{background:var(--crowd)}.cell.W{background:repeating-linear-gradient(45deg,var(--wall) 0 6px,color-mix(in srgb,var(--wall) 80%,#fff) 6px 12px);color:#fff}.cell.vis{background:var(--vis)}.cell.C.vis{background:var(--crowd)}
+.cell.path{background:var(--acc);color:#fff}.cell.S{background:#2e7d32;color:#fff;font-size:20px}.cell.G{background:#c62828;color:#fff;font-size:13px}.cell.C{font-size:17px}
+.cell small{position:absolute;right:3px;bottom:1px;font-size:9px;font-weight:600;opacity:.85}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}.tabs button[aria-pressed=true]{background:var(--accs);border-color:var(--acc);font-weight:600}
+.stats{display:flex;flex-wrap:wrap;gap:18px;margin:6px 0}
+.stat b{display:block;font:600 28px Newsreader,Georgia,serif}.stat span{font-size:12px;color:var(--mute)}
+.alert{padding:8px 12px;border-radius:6px;background:var(--accs);margin:8px 0}.alert.bad{background:color-mix(in srgb,var(--crit) 16%,var(--panel));color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line)}
+.bar{display:flex;height:12px;border-radius:3px;overflow:hidden;background:var(--cell);min-width:60px}.bar i{display:block}
+.leg{font-size:12px;color:var(--mute)}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 8px;vertical-align:-1px}
+.q{list-style:none;margin:0;padding:0}.q li{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px;cursor:pointer}
+.q li[aria-current=true]{border-color:var(--acc);background:var(--accs)}
+.badge{display:inline-block;min-width:22px;text-align:center;border-radius:4px;color:#fff;font-weight:700;font-size:12px;padding:0 5px;margin-right:6px}
+.a1{background:#b3261e}.a2{background:#d9650b}.a3{background:#9a7b00}.a4{background:#2f7f6f}.a5{background:#4a6b8a}
+.q small{display:block;color:var(--mute)}
+.map-note{font-size:12px;color:var(--mute)}
+.maprow{display:flex;gap:6px;flex-wrap:wrap}
+details{font-size:13px;margin-top:10px}summary{cursor:pointer;font-weight:600}
+ul.m{padding-left:18px;margin:6px 0}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🏥 ER arrival routing console</h1><div class="sub">Search-based route guidance on the hospital floor grid</div></div>
+  <button id="theme" type="button">Toggle theme</button>
+</header>
+<div class="disc"><b>Simulation only.</b> This is a decision-support prototype for demonstration, not a medical device. It routes people through a grid; it does not assess clinical risk.</div>
+<main>
+<section aria-labelledby="h-in">
+  <h2 id="h-in">Admit a patient</h2>
+  <div class="pre">
+    <button type="button" data-p="crit"><b>Critical / Immediate</b><span>Acuity 1, fewest moves (BFS)</span></button>
+    <button type="button" data-p="mod"><b>Moderate / Urgent</b><span>Acuity 3, lowest crowding cost (A*)</span></button>
+    <button type="button" data-p="low"><b>Stable / Low priority</b><span>Acuity 5, lowest crowding cost (A*)</span></button>
+    <button type="button" data-p="edge"><b>Edge case: operating room sealed</b><span>Walls close the way in, so no route exists</span></button>
+  </div>
+  <label for="nm">Patient name or tag</label><input id="nm" value="Patient">
+  <label for="cc">Reason for visit</label><input id="cc" value="Chest pain">
+  <label for="ac">Acuity entered by staff (1 most urgent, 5 least)</label>
+  <select id="ac"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+  <label for="ob">Routing objective</label>
+  <select id="ob"><option value="steps">Fewest moves (BFS)</option><option value="cost" selected>Lowest crowding cost (A*)</option></select>
+  <button id="add" class="pri" type="button" style="width:100%;margin-top:10px">Admit patient</button>
+  <details><summary>How your project maps to this app</summary>
+  <ul class="m">
+    <li><b>Map:</b> your GRID, COST (normal, S, G = 1; crowded = 5) and 4-direction neighbors.</li>
+    <li><b>Engine:</b> your BFS, DFS, IDS, Greedy and A* with Manhattan heuristic, ported line for line.</li>
+    <li><b>Results:</b> steps, displayed cost and visited entries, as in your Compare All.</li>
+    <li><b>Map editing:</b> click a cell to cycle normal, crowded, blocked. Random crowding uses your 65/35 split.</li>
+    <li><b>Simulation helpers, not part of your project:</b> patient name, reason for visit, acuity and the objective choice. Acuity is typed in by staff and only orders the queue.</li>
+  </ul></details>
+</section>
+
+<section aria-labelledby="h-rt">
+  <h2 id="h-rt">From the hospital door to the operating room</h2>
+  <div class="tabs" id="tabs" role="group" aria-label="Algorithm"></div>
+  <div id="map" aria-label="Hospital floor grid"></div>
+  <div class="maprow">
+    <button id="rnd" type="button">Random crowding</button>
+    <button id="rst" type="button">Reset map</button>
+  </div>
+  <p class="map-note">🚪 hospital door (start) · OR operating room (goal) · 👥 crowded corridor · hatched = wall or closed room. Click a cell to cycle open, crowded, blocked. Light blue cells were visited by the search, numbers show the walking order.</p>
+  <div id="out"></div>
+  <h2 style="margin-top:14px">All five algorithms, same map</h2>
+  <div style="overflow-x:auto"><table id="cmp"></table></div>
+  <div class="leg"><i style="background:var(--acc)"></i>cost from normal cells<i style="background:var(--crowd)"></i>cost from crowded cells</div>
+</section>
+
+<section aria-labelledby="h-q">
+  <h2 id="h-q">Active ER queue</h2>
+  <p class="map-note">Ordered by staff-entered acuity, then arrival. Routes recompute when the map changes.</p>
+  <ul class="q" id="q"></ul>
+  <div id="empty" class="map-note">No patients yet. Choose a preset to start.</div>
+</section>
+</main>
+<script src="algorithms.js"></script>
+<script>
+let grid=GRID0.map(r=>r.slice());
+const find=t=>{for(let r=0;r<grid.length;r++)for(let c=0;c<grid[0].length;c++)if(grid[r][c]===t)return[r,c]};
+let patients=[],sel=null,view=null,nextId=1;
+const $=id=>document.getElementById(id);
+const objAlgo=o=>o==="steps"?"BFS":"A*";
+function stats(name){const g=grid,s=find("S"),t=find("G");const r=algoFn(name)(g,s,t);const p=r[0];let cr=0,nm=0;if(p)p.forEach(([a,b])=>{g[a][b]==="C"?cr++:nm++});return{name,path:p,vis:r[1],capped:!!r.capped,steps:p?p.length-1:null,cost:cost(g,p),crowd:cr,norm:nm}}
+function admit(o){const p={id:nextId++,name:o.name,cc:o.cc,ac:+o.ac,ob:o.ob};patients.push(p);sel=p.id;view=objAlgo(p.ob);render()}
+const PRE={crit:{name:"Patient A",cc:"Chest pain, collapsed",ac:1,ob:"steps"},mod:{name:"Patient B",cc:"Deep laceration",ac:3,ob:"cost"},low:{name:"Patient C",cc:"Sprained ankle",ac:5,ob:"cost"},edge:{name:"Patient D",cc:"Seizure, arrived by ambulance",ac:2,ob:"steps"}};
+document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const k=b.dataset.p;if(k==="edge"){grid[0][5]="#";grid[1][6]="#"}admit(PRE[k])});
+$("add").onclick=()=>admit({name:$("nm").value||"Patient",cc:$("cc").value,ac:$("ac").value,ob:$("ob").value});
+$("rnd").onclick=()=>{grid.forEach((row,r)=>row.forEach((v,c)=>{if(v==="."||v==="C")grid[r][c]=Math.random()<.65?".":"C"}));render()};
+$("rst").onclick=()=>{grid=GRID0.map(r=>r.slice());render()};
+$("theme").onclick=()=>{const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;d.dataset.theme=dark?"light":"dark"};
+$("tabs").innerHTML=ALGOS.map(a=>`<button type="button" data-a="${a[0]}" aria-pressed="false">${a[0]}</button>`).join("");
+$("tabs").onclick=e=>{const a=e.target.dataset.a;if(a){view=a;render()}};
+
+function render(){
+ const cur=patients.find(p=>p.id===sel);
+ if(cur&&!view)view=objAlgo(cur.ob);
+ if(!view)view="A*";
+ document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.a===view));
+ const R=stats(view),P=new Set((R.path||[]).map(key)),V=new Set(R.vis.map(key));
+ $("map").innerHTML=grid.map((row,r)=>row.map((v,c)=>{const k=r+","+c,on=P.has(k),idx=on?R.path.findIndex(p=>key(p)===k):-1;
+  const cls=["cell",v==="#"?"W":v,V.has(k)&&!on&&v!=="S"&&v!=="G"?"vis":"",on&&v!=="S"&&v!=="G"?"path":""].join(" ");
+  return`<button type="button" class="${cls}" data-r="${r}" data-c="${c}" aria-label="Row ${r+1}, column ${c+1}">${v==="S"?"🚪":v==="G"?"OR":v==="C"?"👥":""}${on?`<small>${idx}</small>`:""}</button>`}).join("")).join("");
+ $("map").onclick=e=>{const b=e.target.closest(".cell");if(!b)return;const r=+b.dataset.r,c=+b.dataset.c,v=grid[r][c];if(v==="S"||v==="G")return;grid[r][c]={".":"C",C:"#","#":"."}[v];render()};
+ // decision output
+ const B=stats("BFS"),A=stats("A*");let h="";
+ if(cur)h+=`<p><b>${esc(cur.name)}</b>, ${esc(cur.cc)} <span class="sub">(acuity ${cur.ac}, objective: ${cur.ob==="steps"?"fewest moves":"lowest crowding cost"})</span></p>`;
+ if(!R.path){h+=`<div class="alert bad"><b>No route found.</b> ${R.capped?"IDS stopped after "+IDS_BUDGET.toLocaleString()+" visits. Without a goal in reach, its repeated depth-limited search grows exponentially.":"Walls separate the hospital door from the operating room."} Staff should guide this patient manually and report the blocked corridor.</div>`}
+ else{h+=`<div class="stats"><div class="stat"><b>${R.steps}</b><span>steps</span></div><div class="stat"><b>${R.cost}</b><span>displayed cost</span></div><div class="stat"><b>${R.vis.length}</b><span>visited entries</span></div><div class="stat"><b>${R.crowd}</b><span>crowded cells crossed</span></div></div>`;
+  h+=`<div class="alert"><b>Recommended action:</b> ${R.crowd?`Escort through ${R.crowd} crowded cell${R.crowd>1?"s":""} and alert staff along the way.`:"Follow the highlighted route. It avoids crowded cells."}</div>`;
+  h+=`<p><b>Why this route.</b> ${why(view,R,B,A)}</p>`}
+ $("out").innerHTML=h;
+ // compare
+ const all=ALGOS.map(a=>a[0]===view?R:stats(a[0])),mx=Math.max(...all.map(x=>x.cost||0),1);
+ $("cmp").innerHTML=`<tr><th>Algorithm</th><th>Steps</th><th>Cost</th><th>Visited</th><th>Cost breakdown</th></tr>`+all.map(x=>`<tr><td><b>${x.name}</b></td><td>${x.steps??"None"}</td><td>${x.cost??"None"}</td><td>${x.capped?"&gt;"+IDS_BUDGET.toLocaleString():x.vis.length}</td><td><div class="bar" style="width:${x.cost?x.cost/mx*100:0}%"><i style="width:${x.cost?x.norm/x.cost*100:0}%;background:var(--acc)"></i><i style="width:${x.cost?x.crowd*5/x.cost*100:0}%;background:var(--crowd)"></i></div></td></tr>`).join("");
+ // queue
+ const ord=[...patients].sort((a,b)=>a.ac-b.ac||a.id-b.id);
+ $("empty").style.display=ord.length?"none":"block";
+ $("q").innerHTML=ord.map(p=>{const s=stats(objAlgo(p.ob));return`<li tabindex="0" data-id="${p.id}" ${p.id===sel?'aria-current="true"':""}><span class="badge a${p.ac}">${p.ac}</span><b>${esc(p.name)}</b><small>${esc(p.cc)}<br>${s.path?`${s.steps} steps, cost ${s.cost} via ${s.name}`:"No route available"}</small><button type="button" data-d="${p.id}" style="margin-top:4px;padding:2px 8px;font-size:12px">Discharge</button></li>`}).join("");
+}
+$("q").onclick=e=>{const d=e.target.dataset.d;if(d){patients=patients.filter(p=>p.id!==+d);if(sel===+d)sel=patients[0]?.id??null;view=null;render();return}const li=e.target.closest("li");if(li){sel=+li.dataset.id;view=null;render()}};
+$("q").onkeydown=e=>{if(e.key==="Enter"){const li=e.target.closest("li");if(li){sel=+li.dataset.id;view=null;render()}}};
+function why(n,R,B,A){
+ const m={BFS:"BFS expands the shallowest cells first, so it finds the fewest moves. It never reads crowding weights.",DFS:"DFS follows one branch deep before backing up. It finds a valid route, not necessarily a short or cheap one.",IDS:"IDS repeats depth-limited searches with a growing limit. It finds fewest moves but revisits cells many times.",Greedy:"Greedy always expands the cell closest to G by Manhattan distance. It is goal-directed but ignores cost.","A*":"A* orders cells by cost paid so far plus Manhattan distance remaining, so it minimizes modeled cost."};
+ let t=m[n]+" ";
+ if(B.path&&A.path&&B.cost!==A.cost)t+=`On this map BFS needs ${B.steps} moves at cost ${B.cost}; A* needs ${A.steps} moves at cost ${A.cost}. ${A.cost<B.cost?`Taking ${A.steps-B.steps} more moves saves ${B.cost-A.cost} cost by avoiding crowds.`:""}`;
+ else if(B.path&&A.path)t+="BFS and A* agree on cost here, so the shortest route is also the cheapest.";
+ return t}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+render();
+</script>
+</body>
+</html>
